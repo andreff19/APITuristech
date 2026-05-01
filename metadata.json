@@ -1,0 +1,6 @@
+{
+  "name": "Micro-API de Gestão de Destinos Turísticos",
+  "description": "API RESTful para gestão de destinos turísticos com sistema de avaliações, favoritos e sugestões inteligentes via IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["API", "Turismo", "Gestão de Dados"]
+}
