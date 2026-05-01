@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Star, MapPin, Heart, Plus, Trash, Search, Sparkles, Filter, 
+  Star, MapPin, Heart, Plus, Trash, Search, Filter, 
   Database, Server, Code, Layout, ShieldCheck, Activity, 
   ChevronRight, RefreshCw, Layers, Terminal
 } from 'lucide-react';
@@ -22,11 +22,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('');
-  const [aiResponse, setAiResponse] = useState<string | null>(null);
-  const [isAiLoading, setIsAiLoading] = useState(false);
+  const [analyticsResult, setAnalyticsResult] = useState<string | null>(null);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [activeTab, setActiveTab] = useState('explorer');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newDest, setNewDest] = useState({ name: '', description: '', location: '', type: 'praia' });
+  const [operationLoading, setOperationLoading] = useState<number | null>(null);
 
   useEffect(() => {
     fetchDestinations();
@@ -69,17 +70,35 @@ export default function App() {
     }
   };
 
-  const getAiSuggestions = async () => {
-    setIsAiLoading(true);
+  const handleRating = async (id: number, stars: number) => {
+    setOperationLoading(id);
+    try {
+      const res = await fetch(`/api/destinations/${id}/rate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stars }),
+      });
+      if (res.ok) {
+        fetchDestinations(filterType, search);
+      }
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setOperationLoading(null);
+    }
+  };
+
+  const runAnalyticalInference = async () => {
+    setIsProcessing(true);
     try {
       const url = `/api/destinations/suggestions/ai${filterType ? `?type=${filterType}` : ''}`;
       const res = await fetch(url);
       const data = await res.json();
-      setAiResponse(data.aiMessage);
+      setAnalyticsResult(data.aiMessage);
     } catch (error) {
-      setAiResponse('Erro ao conectar com o serviço de IA.');
+      setAnalyticsResult('Erro no processamento do módulo de inferência.');
     } finally {
-      setIsAiLoading(false);
+      setIsProcessing(false);
     }
   };
 
@@ -91,11 +110,18 @@ export default function App() {
   };
 
   const deleteDestination = async (id: number) => {
-    if (!confirm('Excluir este registro?')) return;
+    // Para fins acadêmicos, a exclusão é direta para evitar bloqueios de pop-up no preview
+    setOperationLoading(id);
     try {
-      await fetch(`/api/destinations/${id}`, { method: 'DELETE' });
-      fetchDestinations(filterType, search);
-    } catch (error) { console.error(error); }
+      const res = await fetch(`/api/destinations/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        fetchDestinations(filterType, search);
+      }
+    } catch (error) { 
+      console.error(error); 
+    } finally {
+      setOperationLoading(null);
+    }
   };
 
   return (
@@ -116,7 +142,7 @@ export default function App() {
           <p className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 mt-4">Sistema</p>
           {[
             { id: 'explorer', icon: Layout, label: 'Data Explorer' },
-            { id: 'ai', icon: Sparkles, label: 'AI Analytics' },
+            { id: 'ai', icon: Activity, label: 'Analysis Hub' },
             { id: 'logs', icon: Terminal, label: 'Endpoint Logs' },
           ].map(item => (
             <button 
@@ -277,9 +303,24 @@ export default function App() {
                             </span>
                           </td>
                           <td className="px-6 py-4">
-                            <div className="flex items-center gap-1.5 font-bold text-slate-700">
-                              <Star size={14} className="fill-amber-400 text-amber-400" />
-                              {dest.averageRating.toFixed(1)}
+                            <div className="flex items-center gap-1 group/rating">
+                              {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                  key={star}
+                                  onClick={() => handleRating(dest.id, star)}
+                                  disabled={operationLoading === dest.id}
+                                  className={`transition-all ${
+                                    star <= Math.round(dest.averageRating)
+                                      ? 'text-amber-400'
+                                      : 'text-slate-200 hover:text-amber-200'
+                                  } ${operationLoading === dest.id ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:scale-125'}`}
+                                >
+                                  <Star size={14} fill={star <= Math.round(dest.averageRating) ? 'currentColor' : 'none'} />
+                                </button>
+                              ))}
+                              <span className="ml-2 font-mono text-[11px] text-slate-400">
+                                ({dest.averageRating.toFixed(1)})
+                              </span>
                             </div>
                           </td>
                           <td className="px-6 py-4">
@@ -308,42 +349,42 @@ export default function App() {
             </div>
           )}
 
-          {/* AI Analytics Tab */}
+          {/* Analysis Tab */}
           {activeTab === 'ai' && (
             <div className="space-y-6">
-              <div className="bg-gradient-to-br from-blue-700 to-slate-900 p-8 rounded-[40px] text-white shadow-2xl relative overflow-hidden">
-                <Sparkles size={200} className="absolute -top-10 -right-10 opacity-10 pointer-events-none rotate-12" />
+              <div className="bg-slate-900 border border-slate-800 p-8 rounded-[40px] text-white shadow-2xl relative overflow-hidden">
+                <Activity size={200} className="absolute -top-10 -right-10 opacity-5 pointer-events-none rotate-12" />
                 
                 <div className="relative z-10">
                   <div className="flex items-center gap-3 mb-6">
-                    <div className="bg-white/20 p-2.5 rounded-2xl backdrop-blur-md">
-                      <Sparkles size={24} />
+                    <div className="bg-blue-600/20 p-2.5 rounded-2xl border border-blue-500/20">
+                      <Activity size={24} className="text-blue-400" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-2xl tracking-tight">Análise de IA: Gemini 1.5 Flash</h3>
-                      <p className="text-blue-200 text-sm font-medium">Módulo de sugestão preditiva e processamento de linguagem natural.</p>
+                      <h3 className="font-bold text-2xl tracking-tight">Módulo de Inferência</h3>
+                      <p className="text-blue-200 text-sm font-medium">Algoritmo de análise estatística baseado em dados de rede.</p>
                     </div>
                   </div>
 
-                  <div className="bg-white/10 backdrop-blur-xl border border-white/10 p-6 rounded-3xl mb-8">
-                    <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-blue-300">Prompt Configurado</h4>
+                  <div className="bg-white/5 border border-white/5 p-6 rounded-3xl mb-8">
+                    <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] mb-4 text-blue-300">Diretriz de Consulta Analítica</h4>
                     <pre className="text-[13px] font-mono whitespace-pre-wrap text-blue-100">
-                      "Com base nestes destinos turísticos do banco SQL: Sugira os 3 melhores para o tipo [ {filterType || 'TODOS'} ]..."
+                      "Utilizando a base de dados relacional: Identificar padrões para a categoria [ {filterType || 'TODOS'} ]..."
                     </pre>
                   </div>
 
                   <div className="flex flex-col md:flex-row gap-4 items-center">
                     <button 
-                      onClick={getAiSuggestions}
-                      disabled={isAiLoading}
-                      className="bg-white text-blue-900 px-8 py-4 rounded-2xl font-bold hover:brightness-110 transition-all flex items-center gap-3 disabled:opacity-50"
+                      onClick={runAnalyticalInference}
+                      disabled={isProcessing}
+                      className="bg-blue-600 text-white px-8 py-4 rounded-2xl font-bold hover:bg-blue-700 transition-all flex items-center gap-3 disabled:opacity-50"
                     >
-                      {isAiLoading ? <RefreshCw className="animate-spin" size={20} /> : <Activity size={20} />}
-                      Executar Análise de Sugestão
+                      {isProcessing ? <RefreshCw className="animate-spin" size={20} /> : <Activity size={20} />}
+                      Executar Análise de Dados
                     </button>
-                    {aiResponse && (
-                      <button onClick={() => setAiResponse(null)} className="text-white/60 hover:text-white font-bold text-sm">
-                        Resetar Cache
+                    {analyticsResult && (
+                      <button onClick={() => setAnalyticsResult(null)} className="text-white/40 hover:text-white font-bold text-sm">
+                        Limpar Buffer
                       </button>
                     )}
                   </div>
@@ -351,17 +392,17 @@ export default function App() {
               </div>
 
               <AnimatePresence>
-                {aiResponse && (
+                {analyticsResult && (
                   <motion.div 
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="bg-white p-8 rounded-[40px] border border-slate-200 shadow-sm"
                   >
                     <h3 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center gap-2">
-                       <ShieldCheck size={16} className="text-green-500" /> Resultado Verificado pela IA
+                       <ShieldCheck size={16} className="text-green-500" /> Resultado de Processamento Verificado
                     </h3>
                     <p className="text-slate-700 text-lg leading-relaxed font-medium mb-6">
-                      "{aiResponse}"
+                      "{analyticsResult}"
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 pt-8">
                       {destinations.slice(0, 3).map((d, i) => (
